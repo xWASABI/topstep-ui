@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Topstep API Contract Test</title>
+</head>
+<body>
+    <h1>Topstep API Contract Test</h1>
+    <div id="results"></div>
+
+    <script>
+        async function testContract() {
+            const results = document.getElementById('results');
+            
+            // Get auth token from localStorage (assuming you're already logged in)
+            const token = localStorage.getItem('topstep_auth_token');
+            
+            if (!token) {
+                results.innerHTML = '<p style="color: red;">No auth token found. Please log in first.</p>';
+                return;
+            }
+            
+            results.innerHTML = '<p>Testing with auth token: ' + token.substring(0, 20) + '...</p>';
+            
+            try {
+                // Test 1: Get available contracts
+                console.log('Testing available contracts...');
+                const contractsResponse = await fetch('https://api.topstepx.com/api/Contract/available', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ live: true })
+                });
+                
+                const contractsData = await contractsResponse.json();
+                console.log('Available contracts response:', contractsData);
+                
+                results.innerHTML += '<h3>Available Contracts:</h3>';
+                results.innerHTML += '<pre>' + JSON.stringify(contractsData, null, 2) + '</pre>';
+                
+                if (contractsData.success && contractsData.contracts) {
+                    const mnqContract = contractsData.contracts.find(c => c.id === 'CON.F.US.MNQ.U25');
+                    if (mnqContract) {
+                        results.innerHTML += '<p style="color: green;">✓ MNQ U25 contract found!</p>';
+                        
+                        // Test 2: Try to get bars for this contract
+                        await testRetrieveBars(token, mnqContract.id);
+                    } else {
+                        results.innerHTML += '<p style="color: orange;">⚠ MNQ U25 contract not found in available contracts</p>';
+                        results.innerHTML += '<p>Available contract IDs:</p><ul>';
+                        contractsData.contracts.slice(0, 10).forEach(contract => {
+                            results.innerHTML += `<li>${contract.id} - ${contract.name}</li>`;
+                        });
+                        results.innerHTML += '</ul>';
+                        
+                        // Test with the first available contract
+                        if (contractsData.contracts.length > 0) {
+                            await testRetrieveBars(token, contractsData.contracts[0].id);
+                        }
+                    }
+                } else {
+                    results.innerHTML += '<p style="color: red;">Failed to get contracts: ' + (contractsData.errorMessage || 'Unknown error') + '</p>';
+                }
+                
+            } catch (error) {
+                results.innerHTML += '<p style="color: red;">Error: ' + error.message + '</p>';
+                console.error('Error:', error);
+            }
+        }
+        
+        async function testRetrieveBars(token, contractId) {
+            const results = document.getElementById('results');
+            
+            try {
+                results.innerHTML += '<h3>Testing retrieveBars for: ' + contractId + '</h3>';
+                
+                const endTime = new Date();
+                const startTime = new Date(endTime.getTime() - (30 * 60 * 1000)); // Last 30 minutes
+                
+                const params = {
+                    contractId: contractId,
+                    live: true,
+                    startTime: startTime.toISOString(),
+                    endTime: endTime.toISOString(),
+                    unit: 2, // Minute
+                    unitNumber: 1,
+                    limit: 30,
+                    includePartialBar: true
+                };
+                
+                console.log('retrieveBars params:', params);
+                
+                const response = await fetch('https://api.topstepx.com/api/History/retrieveBars', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(params)
+                });
+                
+                const data = await response.json();
+                console.log('retrieveBars response:', data);
+                
+                results.innerHTML += '<h4>retrieveBars Response:</h4>';
+                results.innerHTML += '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+                
+                if (data.success && data.bars && data.bars.length > 0) {
+                    results.innerHTML += '<p style="color: green;">✓ Successfully retrieved ' + data.bars.length + ' bars!</p>';
+                    const latestBar = data.bars[data.bars.length - 1];
+                    results.innerHTML += '<p><strong>Latest Price:</strong> ' + latestBar.c + '</p>';
+                } else {
+                    results.innerHTML += '<p style="color: red;">✗ Failed to retrieve bars: ' + (data.errorMessage || 'No bars returned') + '</p>';
+                    results.innerHTML += '<p>Error Code: ' + data.errorCode + '</p>';
+                }
+                
+            } catch (error) {
+                results.innerHTML += '<p style="color: red;">retrieveBars Error: ' + error.message + '</p>';
+                console.error('retrieveBars Error:', error);
+            }
+        }
+        
+        // Run the test when page loads
+        window.onload = testContract;
+    </script>
+</body>
+</html>
